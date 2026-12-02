@@ -22,7 +22,6 @@
     <Compile Include="UnityEngineStubs.cs" />
     <Compile Include="VerseStubs.cs" />
     <Compile Include="DialogueBoundaryStubs.cs" />
-    <Compile Include="../../RimMind-Core/Source/Presentation/Common/RimMindText.cs" Link="Support/RimMindText.cs" />
     <Compile Include="Contracts\**\*.cs" />
     <Compile Include="DialogueCadenceEvaluatorTests.cs" />
     <Compile Include="DialogueAntiHallucinationAndMirroringTests.cs" />
