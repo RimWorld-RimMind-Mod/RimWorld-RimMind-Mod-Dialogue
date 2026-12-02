@@ -18,7 +18,7 @@ namespace RimMind.Dialogue.Core
     internal static class DialogueContextProviderRegistrar
     {
         private static string Tr(string key, params object[] args)
-            => RimMindText.TrOr(key, key ?? string.Empty, args);
+            => RimMindAPI.Text.TrOr(key, key ?? string.Empty, args);
 
         /// <summary>
         /// Context providers run on pipeline thread-pool threads; pawn memories, relations, dialogue
@@ -217,17 +217,17 @@ namespace RimMind.Dialogue.Core
             if (romance >= 0.5f)
             {
                 romanceLabel = Tr("RimMind.Dialogue.Context.Romance.High");
-                romanceHint = RimMindText.TrOr("RimMind.Dialogue.Context.Romance.Likely", "strong romantic potential");
+                romanceHint = RimMindAPI.Text.TrOr("RimMind.Dialogue.Context.Romance.Likely", "strong romantic potential");
             }
             else if (romance >= 0.15f)
             {
                 romanceLabel = Tr("RimMind.Dialogue.Context.Romance.Medium");
-                romanceHint = RimMindText.TrOr("RimMind.Dialogue.Context.Romance.Possible", "possible romantic interest");
+                romanceHint = RimMindAPI.Text.TrOr("RimMind.Dialogue.Context.Romance.Possible", "possible romantic interest");
             }
             else
             {
                 romanceLabel = Tr("RimMind.Dialogue.Context.Romance.Low");
-                romanceHint = RimMindText.TrOr("RimMind.Dialogue.Context.Romance.Unlikely", "unlikely to develop romance");
+                romanceHint = RimMindAPI.Text.TrOr("RimMind.Dialogue.Context.Romance.Unlikely", "unlikely to develop romance");
             }
             sb.AppendLine(Tr("RimMind.Dialogue.Context.RomanceLabel", $"{romance:F2}", romanceLabel, romanceHint));
 
@@ -273,7 +273,7 @@ namespace RimMind.Dialogue.Core
             relevant.Reverse();
 
             var sb = new StringBuilder();
-            sb.AppendLine(RimMindText.TrOr(
+            sb.AppendLine(RimMindAPI.Text.TrOr(
                 "RimMind.Dialogue.Context.HistoryHeader",
                 "[Recent Dialogue History] (Strictly forbidden to mechanically repeat the same complaint or phrase. Expand on new work details or mutual care):"));
 

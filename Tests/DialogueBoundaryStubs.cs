@@ -48,9 +48,45 @@ namespace RimMind.Presentation.Api
         public static class Text
         {
             public static string TrOr(string key, string fallback, params object[] args)
-                => RimMindText.TrOr(key, fallback, args);
+            {
+                string effectiveFallback = fallback ?? key ?? string.Empty;
+                try
+                {
+                    string template = !string.IsNullOrEmpty(key)
+                        && UnityData.IsInMainThread
+                        && key.CanTranslate()
+                        ? key.TranslateSimple()
+                        : effectiveFallback;
+
+                    if (args == null || args.Length == 0)
+                        return template;
+
+                    if (template.IndexOf("{0}", StringComparison.Ordinal) < 0
+                        && effectiveFallback.IndexOf("{0}", StringComparison.Ordinal) >= 0)
+                    {
+                        template = effectiveFallback;
+                    }
+
+                    return string.Format(template, args);
+                }
+                catch
+                {
+                    try
+                    {
+                        return args == null || args.Length == 0
+                            ? effectiveFallback
+                            : string.Format(effectiveFallback, args);
+                    }
+                    catch
+                    {
+                        return effectiveFallback;
+                    }
+                }
+            }
+
             public static string Tr(string key, params object[] args)
-                => RimMindText.Tr(key, args);
+                => TrOr(key, key ?? string.Empty, args);
+
             public static string WrapForMote(string? text, int maxCharsPerLine = MoteTextFormatter.DefaultMaxCharsPerLine)
                 => MoteTextFormatter.WrapForMote(text, maxCharsPerLine);
         }
