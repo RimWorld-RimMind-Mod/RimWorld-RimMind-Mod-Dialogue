@@ -3,6 +3,7 @@ using RimMind.Presentation;
 using RimMind.Presentation.Api;
 using RimMind.Presentation.Settings;
 using RimMind.Dialogue.Core;
+using RimMind.Dialogue.Patches;
 using RimMind.Dialogue.Settings;
 using Verse;
 
@@ -10,12 +11,10 @@ namespace RimMind.Dialogue
 {
     public class RimMindDialogueMod : RimMindSubmodBase<RimMindDialogueSettings>
     {
-        public static new RimMindDialogueSettings Settings = null!;
-
         public RimMindDialogueMod(ModContentPack content) : base(content)
         {
-            Settings = base.Settings;
             InitializeHarmony();
+            DialogueGameEventHandlers.Register(OwnerModId);
 
             DialogueContextProviderRegistrar.RegisterAll();
             RimMindAPI.Chat.ActiveDialogueRecipientResolver = pawnId =>
@@ -32,11 +31,6 @@ namespace RimMind.Dialogue
             RimMindAPI.Diagnostics.RegisterTraceSummarizer(new DialogueRequestTraceSummarizer());
 
             Log.Message("[RimMind-Dialogue] Initialized.");
-        }
-
-        public override void DoSettingsWindowContents(UnityEngine.Rect rect)
-        {
-            RimMindDialogueSettings.DrawSettingsContent(rect);
         }
     }
 }

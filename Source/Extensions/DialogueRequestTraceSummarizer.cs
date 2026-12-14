@@ -1,6 +1,5 @@
 using System;
 using System.Text.RegularExpressions;
-using RimMind.Application.Common.Constants;
 using RimMind.Application.Common.Interfaces.Diagnostics;
 using RimMind.Application.Common.Models.Debug;
 using RimMind.Dialogue.Core;
@@ -27,7 +26,7 @@ namespace RimMind.Dialogue
         private static readonly Regex WhitespaceRegex = new Regex(@"\s+", RegexOptions.Compiled);
 
         public string Id => "dialogue.trace";
-        public string OwnerModId => RimMindOwnerConsts.DialogueModId;
+        public string OwnerModId => DialogueModuleIds.OwnerModId;
         public int Order => 100;
 
         public bool ShouldSuppressToolCall(string toolName)
