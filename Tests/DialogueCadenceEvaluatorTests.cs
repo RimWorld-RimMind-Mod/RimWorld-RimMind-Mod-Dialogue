@@ -120,7 +120,7 @@ namespace RimMind.Dialogue.Tests
         }
 
         [Fact]
-        public void Staggering_ForNewPairs_InitializesNonZeroDeterministicInitialTicks()
+        public async System.Threading.Tasks.Task Staggering_CalculateProbabilityIsSideEffectFree_AndShouldAdmitInitializesDeterministicBaseline()
         {
             var evaluator = new DialogueCadenceEvaluator();
             var pairA = (10, 20);
@@ -131,9 +131,13 @@ namespace RimMind.Dialogue.Tests
             Assert.Equal(-1, evaluator.GetLastDialogueTick(pairB));
 
             int currentTick = 200_000;
-            // Calculating probability triggers staggering initialization
-            evaluator.CalculateProbability(pairA, currentTick, DefaultCadenceDays, opinion: 0f);
+            // Pure read query CalculateProbability must NOT mutate _lastPairDialogueTicks
+            float probA = evaluator.CalculateProbability(pairA, currentTick, DefaultCadenceDays, opinion: 0f);
+            Assert.Equal(-1, evaluator.GetLastDialogueTick(pairA));
+            Assert.Equal(probA, evaluator.CalculateProbability(pairA, currentTick, DefaultCadenceDays, opinion: 0f));
 
+            // ShouldAdmit explicitly initializes the deterministic staggered baseline so elapsed time advances
+            evaluator.ShouldAdmit(pairA, currentTick, DefaultCadenceDays, opinion: 0f, testRoll: 1.0f);
             int initialTickA = evaluator.GetLastDialogueTick(pairA);
             Assert.True(initialTickA > 0, $"Expected positive initial tick, got {initialTickA}");
 
@@ -144,19 +148,36 @@ namespace RimMind.Dialogue.Tests
 
             // Deterministic across different evaluator instances with same pairKey and tick
             var evaluator2 = new DialogueCadenceEvaluator();
-            evaluator2.CalculateProbability(pairA, currentTick, DefaultCadenceDays, opinion: 0f);
+            evaluator2.EnsurePairBaseline(pairA, currentTick, DefaultCadenceDays);
             Assert.Equal(initialTickA, evaluator2.GetLastDialogueTick(pairA));
 
             // Different pairs produce different stagger offsets / initial ticks
-            evaluator.CalculateProbability(pairB, currentTick, DefaultCadenceDays, opinion: 0f);
+            evaluator.EnsurePairBaseline(pairB, currentTick, DefaultCadenceDays);
             int initialTickB = evaluator.GetLastDialogueTick(pairB);
             Assert.NotEqual(initialTickA, initialTickB);
 
             // Extreme/negative pair IDs never overflow and stay bounded in [0, 0.75 * targetTicks)
             var extremePair = (int.MinValue, 0);
-            evaluator.CalculateProbability(extremePair, currentTick, DefaultCadenceDays, opinion: 0f);
+            evaluator.EnsurePairBaseline(extremePair, currentTick, DefaultCadenceDays);
             int extremeInitial = evaluator.GetLastDialogueTick(extremePair);
             Assert.InRange(currentTick - extremeInitial, 0, (int)(DefaultTargetTicks * 0.75f) - 1);
+
+            // Thread-safe random roll path (testRoll == null) works concurrently off the Unity main thread
+            var tasks = new System.Threading.Tasks.Task[4];
+            for (int t = 0; t < tasks.Length; t++)
+            {
+                int worker = t;
+                tasks[t] = System.Threading.Tasks.Task.Run(() =>
+                {
+                    var localPair = (100 + worker, 200 + worker);
+                    evaluator.RecordDialogue(localPair, 0);
+                    for (int i = 0; i < 50; i++)
+                    {
+                        _ = evaluator.ShouldAdmit(localPair, 108_000, DefaultCadenceDays, opinion: 0f);
+                    }
+                });
+            }
+            await System.Threading.Tasks.Task.WhenAll(tasks);
         }
 
         [Fact]

@@ -145,6 +145,44 @@ namespace RimMind.Dialogue.Tests.Contracts
             }
         }
 
+        [Fact]
+        public void Dialogue_SubscribesToCoreGameEvents_AndHasNoDuplicateCoreHarmonyPatches()
+        {
+            var dir = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !System.IO.Directory.Exists(System.IO.Path.Combine(dir.FullName, "RimMind-Dialogue", "Source")))
+                dir = dir.Parent;
+            Assert.NotNull(dir);
+
+            string sourceRoot = System.IO.Path.Combine(dir!.FullName, "RimMind-Dialogue", "Source");
+            string handlers = System.IO.File.ReadAllText(System.IO.Path.Combine(sourceRoot, "Patches", "DialogueGameEventHandlers.cs"));
+            Assert.Contains("RimMindAPI.GameEvents.RegisterHumanlikeComp<CompProperties_RimMindDialogue>", handlers, StringComparison.Ordinal);
+            Assert.Contains("RimMindAPI.GameEvents.Subscribe<SkillLevelUpGameEvent>", handlers, StringComparison.Ordinal);
+            Assert.Contains("RimMindAPI.GameEvents.Subscribe<HediffAddedGameEvent>", handlers, StringComparison.Ordinal);
+            Assert.Contains("RimMindAPI.GameEvents.Subscribe<FloatMenuOptionsGameEvent>", handlers, StringComparison.Ordinal);
+
+            string[] forbiddenPatchTargets =
+            {
+                "typeof(SkillRecord)",
+                "typeof(Pawn_HealthTracker)",
+                "typeof(ThingDef)",
+                "typeof(FloatMenuMakerMap)",
+                "typeof(GameComponentUtility)",
+                "typeof(Game)"
+            };
+            foreach (var file in System.IO.Directory.EnumerateFiles(sourceRoot, "*.cs", System.IO.SearchOption.AllDirectories))
+            {
+                if (file.Contains(System.IO.Path.DirectorySeparatorChar + "obj" + System.IO.Path.DirectorySeparatorChar))
+                    continue;
+                string content = System.IO.File.ReadAllText(file);
+                if (!content.Contains("[HarmonyPatch", StringComparison.Ordinal))
+                    continue;
+                foreach (var target in forbiddenPatchTargets)
+                {
+                    Assert.DoesNotContain(target, content, StringComparison.Ordinal);
+                }
+            }
+        }
+
         private static Vector2 scrollPos;
         private static float measuredH = 500f;
     }

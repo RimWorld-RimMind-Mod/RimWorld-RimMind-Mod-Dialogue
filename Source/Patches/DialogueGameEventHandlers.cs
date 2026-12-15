@@ -1,29 +1,128 @@
+using System;
 using System.Collections.Generic;
-using HarmonyLib;
-using RimMind.Domain.ValueObjects;
-using RimMind.Presentation.Api;
+using RimMind.Application.Common.Helpers;
+using RimMind.Application.Features.GameEvents;
+using RimMind.Dialogue.Comps;
 using RimMind.Dialogue.Core;
 using RimMind.Dialogue.Settings;
+using RimMind.Domain.ValueObjects;
+using RimMind.Presentation.Api;
 using RimWorld;
 using UnityEngine;
 using Verse;
 
 namespace RimMind.Dialogue.Patches
 {
-    [HarmonyPatch(typeof(FloatMenuMakerMap), nameof(FloatMenuMakerMap.GetOptions))]
-    public static class FloatMenuPatch
+    /// <summary>
+    /// Subscribes RimMind-Dialogue to Core's canonical <see cref="RimMindAPI.GameEvents"/> bus
+    /// and humanlike ThingComp registry for skills, hediffs, float-menu options, and comp attachment.
+    /// </summary>
+    public static class DialogueGameEventHandlers
     {
+        public const float MinHediffSeverity = 0.20f;
+        public const int HediffCooldownTicks = 2500;
         private const int ClickRadiusCells = 1;
 
-        [HarmonyPostfix]
-        public static void Postfix(
-            List<Pawn> selectedPawns,
-            Vector3 clickPos,
-            FloatMenuContext context,
-            ref List<FloatMenuOption> __result)
+        internal static readonly KeyedCooldownGate<int> LastHediffTriggerTickByPawn = new KeyedCooldownGate<int>();
+
+        internal static void Register(string ownerModId)
         {
-            Pawn? pawn = (selectedPawns is { Count: 1 }) ? selectedPawns[0] : null;
-            TryAddTalkOption(__result, pawn, clickPos);
+            RimMindAPI.GameEvents.RegisterHumanlikeComp<CompProperties_RimMindDialogue>(ownerModId);
+            RimMindAPI.GameEvents.UnsubscribeByOwner(ownerModId);
+            RimMindAPI.GameEvents.Subscribe<SkillLevelUpGameEvent>(ownerModId, OnSkillLevelUp);
+            RimMindAPI.GameEvents.Subscribe<HediffAddedGameEvent>(ownerModId, OnHediffAdded);
+            RimMindAPI.GameEvents.Subscribe<FloatMenuOptionsGameEvent>(ownerModId, OnFloatMenuOptions);
+        }
+
+        internal static void ClearCooldowns() => LastHediffTriggerTickByPawn.Clear();
+
+        public static bool ShouldTriggerHediffDialogue(
+            bool isBad,
+            bool isTendable,
+            bool makesSickThought,
+            float severity,
+            bool isLifeThreatening,
+            int nowTick,
+            int? lastTriggerTick,
+            int cooldownTicks = HediffCooldownTicks)
+        {
+            if (!GameEventSignificancePolicy.IsSignificantInjury(
+                    isBad,
+                    isTendable,
+                    makesSickThought,
+                    isLifeThreatening,
+                    severity,
+                    MinHediffSeverity))
+            {
+                return false;
+            }
+            if (lastTriggerTick.HasValue
+                && nowTick >= lastTriggerTick.Value
+                && (nowTick - lastTriggerTick.Value) < cooldownTicks)
+            {
+                return false;
+            }
+            return true;
+        }
+
+        private static void OnSkillLevelUp(SkillLevelUpGameEvent evt)
+        {
+            if (evt == null || evt.NewLevel <= evt.OldLevel) return;
+            var settings = RimMindDialogueSettings.Get();
+            if (!settings.enabled || !settings.levelUpEnabled) return;
+
+            var pawn = evt.PawnRef as Pawn ?? RimMindPawnLookup.FindPawnByNumber(evt.PawnId);
+            if (pawn == null || !RimMindPawnLookup.IsEligibleColonist(pawn) || pawn.Downed) return;
+
+            string skillLabel = !string.IsNullOrEmpty(evt.SkillLabel) ? evt.SkillLabel! : evt.SkillDefName;
+            string context = RimMindAPI.Text.TrOr(
+                "RimMind.Dialogue.Context.SkillLevelUp",
+                "{0} skill reached level {1}",
+                skillLabel,
+                evt.NewLevel);
+            RimMindDialogueService.HandleTrigger(pawn, context, DialogueTriggerType.LevelUp, null);
+        }
+
+        private static void OnHediffAdded(HediffAddedGameEvent evt)
+        {
+            if (evt == null) return;
+            var settings = RimMindDialogueSettings.Get();
+            if (!settings.enabled || !settings.hediffEnabled) return;
+
+            if (!ShouldTriggerHediffDialogue(
+                    evt.IsBad,
+                    evt.Tendable,
+                    evt.MakesSickThought,
+                    evt.Severity,
+                    evt.IsLifeThreatening,
+                    0,
+                    null))
+            {
+                return;
+            }
+
+            var pawn = evt.PawnRef as Pawn ?? RimMindPawnLookup.FindPawnByNumber(evt.PawnId);
+            if (!RimMindPawnLookup.IsEligibleColonist(pawn) || pawn!.Downed) return;
+            if (!RimMindDialogueService.IsReady) return;
+
+            int now = Find.TickManager?.TicksGame ?? 0;
+            int cooldown = Math.Max(HediffCooldownTicks, settings.monologueCooldownTicks);
+            if (!LastHediffTriggerTickByPawn.TryEnter(pawn.thingIDNumber, now, cooldown))
+            {
+                return;
+            }
+
+            string label = !string.IsNullOrEmpty(evt.HediffLabel) ? evt.HediffLabel : evt.HediffDefName;
+            string context = RimMindAPI.Text.TrOr("RimMind.Dialogue.Context.HediffOccurred", "{0}", label);
+            RimMindDialogueService.HandleTrigger(pawn, context, DialogueTriggerType.Hediff, null);
+        }
+
+        private static void OnFloatMenuOptions(FloatMenuOptionsGameEvent evt)
+        {
+            if (evt == null) return;
+            if (evt.OptionsRef is not List<FloatMenuOption> result) return;
+            var selectedPawn = evt.SelectedPawnRef as Pawn ?? RimMindPawnLookup.FindPawnByNumber(evt.SelectedPawnId);
+            TryAddTalkOption(result, selectedPawn, new Vector3(evt.ClickX, evt.ClickY, evt.ClickZ));
         }
 
         private static void TryAddTalkOption(List<FloatMenuOption> result, Pawn? selectedPawn, Vector3 clickPos)
@@ -135,8 +234,7 @@ namespace RimMind.Dialogue.Patches
                 },
                 MenuOptionPriority.Default,
                 null,
-                target
-            ));
+                target));
         }
     }
 }

@@ -4,7 +4,6 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using RimMind.Application.Common.Constants;
 using RimMind.Application.Common.Interfaces.Context;
 using RimMind.Application.Common.Models.Context;
 using RimMind.Application.Features.Context;
@@ -33,6 +32,8 @@ namespace RimMind.Dialogue.Core
             // to a real event (unknown names never fall back to the base bus event).
             DialogueContextChangedEvent.Register();
             RegisterScenarios();
+            RegisterScenarioL0Overrides(ScenarioIds.Dialogue);
+            RegisterScenarioL0Overrides(ScenarioIds.CrisisDialogue);
 
             RimMindAPI.Context.ContextKeys.Register(new ContextProviderDef(
                 "dialogue_state", ContextLayer.L3_State, 0.2f,
@@ -41,7 +42,7 @@ namespace RimMind.Dialogue.Core
                     if (ctx.PawnId <= 0) return Task.FromResult<string?>(null);
                     int pawnId = ctx.PawnId;
                     return OnMainThread(() => BuildStateContext(pawnId), ct);
-                }, RimMindOwnerConsts.DialogueModId, stalenessTicks: 750, invalidationTriggers: new[] { DialogueContextChangedEvent.EventName }));
+                }, DialogueModuleIds.OwnerModId, stalenessTicks: 750, invalidationTriggers: new[] { DialogueContextChangedEvent.EventName }));
 
             RimMindAPI.Context.ContextKeys.Register(new ContextProviderDef(
                 "dialogue_relation", ContextLayer.L3_State, 0.15f,
@@ -50,7 +51,7 @@ namespace RimMind.Dialogue.Core
                     if (ctx.PawnId <= 0) return Task.FromResult<string?>(null);
                     int pawnId = ctx.PawnId;
                     return OnMainThread(() => BuildRelationContext(pawnId), ct);
-                }, RimMindOwnerConsts.DialogueModId, stalenessTicks: 750, invalidationTriggers: new[] { DialogueContextChangedEvent.EventName }));
+                }, DialogueModuleIds.OwnerModId, stalenessTicks: 750, invalidationTriggers: new[] { DialogueContextChangedEvent.EventName }));
 
             RimMindAPI.Context.ContextKeys.Register(new ContextProviderDef(
                 "dialogue_task", ContextLayer.L0_Static, 0.95f,
@@ -73,7 +74,7 @@ namespace RimMind.Dialogue.Core
                     return OnMainThread(
                         () => RimMindAPI.Prompt.BuildTaskInstruction("RimMind.Dialogue.Prompt.TaskInstruction", null, keys),
                         ct);
-                }, RimMindOwnerConsts.DialogueModId, stalenessTicks: 0));
+                }, DialogueModuleIds.OwnerModId, stalenessTicks: 0));
 
             RimMindAPI.Context.ContextKeys.Register(new ContextProviderDef(
                 "dialogue_history", ContextLayer.L4_History, 0.5f,
@@ -82,7 +83,40 @@ namespace RimMind.Dialogue.Core
                     if (ctx.PawnId <= 0) return Task.FromResult<string?>(null);
                     int pawnId = ctx.PawnId;
                     return OnMainThread(() => BuildHistoryContext(pawnId), ct);
-                }, RimMindOwnerConsts.DialogueModId, stalenessTicks: 0));
+                }, DialogueModuleIds.OwnerModId, stalenessTicks: 0));
+        }
+
+        private static void RegisterScenarioL0Overrides(string targetScenario)
+        {
+            RimMindAPI.Context.ContextKeys.Register(new ContextProviderDef(
+                "system_instruction", ContextLayer.L0_Static, 1.0f,
+                (_, _) => Task.FromResult<string?>(null),
+                DialogueModuleIds.OwnerModId, stalenessTicks: 0,
+                cacheScope: CacheScope.Static, targetScenario: targetScenario));
+
+            RimMindAPI.Context.ContextKeys.Register(new ContextProviderDef(
+                "npc_identity", ContextLayer.L0_Static, 1.0f,
+                (_, _) => Task.FromResult<string?>(null),
+                DialogueModuleIds.OwnerModId, stalenessTicks: 0,
+                cacheScope: CacheScope.Pawn, targetScenario: targetScenario));
+
+            RimMindAPI.Context.ContextKeys.Register(new ContextProviderDef(
+                "npc_commands", ContextLayer.L0_Static, 1.0f,
+                (_, _) => Task.FromResult<string?>(null),
+                DialogueModuleIds.OwnerModId, stalenessTicks: 0,
+                cacheScope: CacheScope.Pawn, targetScenario: targetScenario));
+
+            RimMindAPI.Context.ContextKeys.Register(new ContextProviderDef(
+                "npc_task_instruction", ContextLayer.L0_Static, 1.0f,
+                (_, ct) => OnMainThread(
+                    () =>
+                    {
+                        var text = RimMindAPI.Text.TrOr("RimMind.Prompt.TaskInstruction.WorldOnly", string.Empty);
+                        return string.IsNullOrEmpty(text) ? null : text;
+                    },
+                    ct),
+                DialogueModuleIds.OwnerModId, stalenessTicks: 0,
+                cacheScope: CacheScope.Static, targetScenario: targetScenario));
         }
 
         private static void RegisterScenarios()
@@ -95,7 +129,7 @@ namespace RimMind.Dialogue.Core
                 DefaultBudget = 0.6f,
                 L4Mode = L4Mode.BudgetControlled,
                 DefaultExcludeKeys = new[] { "combat_status", "task_progress" },
-                OwnerModId = RimMindOwnerConsts.DialogueModId,
+                OwnerModId = DialogueModuleIds.OwnerModId,
                 RelevanceWeights = new Dictionary<string, float>(StringComparer.Ordinal)
                 {
                     ["health"] = 0.6f,
@@ -133,7 +167,7 @@ namespace RimMind.Dialogue.Core
                 DefaultBudget = 0.7f,
                 L4Mode = L4Mode.BudgetControlled,
                 DefaultExcludeKeys = new[] { "task_progress" },
-                OwnerModId = RimMindOwnerConsts.DialogueModId,
+                OwnerModId = DialogueModuleIds.OwnerModId,
                 RelevanceWeights = new Dictionary<string, float>(StringComparer.Ordinal)
                 {
                     ["health"] = 0.9f,
