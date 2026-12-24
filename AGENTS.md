@@ -1,6 +1,10 @@
 # AGENTS.md — RimMind-Dialogue
 
-情境社交对白、原生 `express_dialogue` ToolCall 台词与头顶气泡系统（跨模组规则见 `../AGENTS.md`）。统一经 `DialogueRequestCoordinator` 与 `NpcResponseHandler` 管控自动对话与玩家多轮对话。
+情境社交对白、原生 `express_dialogue` ToolCall 台词与头顶气泡系统。统一经 `DialogueRequestCoordinator` 与 `NpcResponseHandler` 管控自动对话与玩家多轮对话。
+
+## Upward workspace & decision gate
+
+- **跨仓/集成/发布前先向上核销父仓规则**：目录级规则加载止步于当前 `.git` 边界。执行跨模组集成、构建、契约调整或发布前，先运行 `git rev-parse --show-superproject-working-tree` 定位父仓根目录，并读取父仓的 `AGENTS.md` 与唯一决策总账 `docs/README.md`（若独立克隆且该命令返回空，则本文件与 `Source/Core/README.md` 即权威入口，本地编译/测试需将 `RimMind-Core` 置于相邻同级目录）。
 
 ## Start here
 
